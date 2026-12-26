@@ -17,7 +17,6 @@
       --accent-hover: #2563eb;
       --success: #10b981;
       --danger: #ef4444;
-      --warning: #f59e0b;
       --radius: 14px;
     }
 
@@ -548,10 +547,18 @@
       const [eh, em] = end.split(':').map(Number);
       if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return '';
       let diff = (eh * 60 + em) - (sh * 60 + sm);
-      if (diff <= 0) diff += 24 * 60; // 야간 촬영 대응
+      if (diff <= 0) diff += 24 * 60;
       const hrs = diff / 60;
       const formatted = Number.isInteger(hrs) ? hrs : hrs.toFixed(1);
       return `${formatted}h`;
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/"/g, '&quot;');
     }
 
     function renderDays() {
@@ -614,14 +621,6 @@
       });
     }
 
-    function escapeHtml(str) {
-      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-
-    function escapeAttr(str) {
-      return escapeHtml(str).replace(/"/g, '&quot;');
-    }
-
     function buildOutputText() {
       const project = $('projectName').value.trim();
       const agency = $('agency').value.trim();
@@ -639,7 +638,6 @@
       lines.push(`Grip : ${grip}`);
       lines.push('');
 
-      // <TIME>
       lines.push('<TIME>');
       state.days.forEach((d, idx) => {
         const hrs = calcHours(d.start, d.end);
@@ -650,26 +648,22 @@
       });
       lines.push('');
 
-      // <LOC>
       lines.push('<LOC>');
       state.days.forEach((d, idx) => {
         lines.push(`Day ${idx + 1} : ${d.loc.trim()}`);
       });
       lines.push('');
 
-      // <인원>
       lines.push('<인원>');
       state.days.forEach((d, idx) => {
         lines.push(`Day ${idx + 1}`);
-        const crewLines = d.crew.split('
-').map(l => l.trim()).filter(Boolean);
+        const crewLines = d.crew.split('\n').map(l => l.trim()).filter(Boolean);
         if (crewLines.length) {
           crewLines.forEach(c => lines.push(c));
         }
         lines.push('');
       });
 
-      // Fixed sections
       lines.push('<태연 ssd>');
       const ssd = $('fieldSsd').value.trim();
       if (ssd) lines.push(ssd);
@@ -689,8 +683,7 @@
       const pers = $('fieldPersonal').value.trim();
       if (pers) lines.push(pers);
 
-      return lines.join('
-').trim();
+      return lines.join('\n').trim();
     }
 
     function updatePreview() {
@@ -698,7 +691,7 @@
     }
 
     function parseOcrText(text) {
-      const clean = text.replace(//g, '');
+      const clean = text.replace(/\r/g, '');
       const getField = (regex) => {
         const m = clean.match(regex);
         return m ? m[1].trim() : '';
@@ -707,7 +700,7 @@
       const project = getField(/(?:프로젝트명?|Project|제\s*목)\s*[:：]\s*(.+)/i);
       const agency = getField(/(?:대행사|Agency)\s*[:：]\s*(.+)/i);
       const director = getField(/(?:연출감독|연출|감독|Director)\s*[:：]\s*(.+)/i);
-      const pd = getField(/(?:PD|프로듀서)\s*[:：]\s*(.+)/i);
+      const pd = getField(/(?:\bPD\b|프로듀서)\s*[:：]\s*(.+)/i);
       const gaffer = getField(/(?:Gaffer|개퍼|조명감독|조명)\s*[:：]\s*(.+)/i);
       const grip = getField(/(?:Key\s*Grip|Grip|그립)\s*[:：]\s*(.+)/i);
 
@@ -718,7 +711,6 @@
       if (gaffer) $('gaffer').value = gaffer;
       if (grip) $('grip').value = grip;
 
-      // Time ranges like 07:00 ~ 19:00 or 07:00-19:00
       const timeMatches = [...clean.matchAll(/(\d{1,2}:\d{2})\s*[~\-–—]\s*(\d{1,2}:\d{2})/g)];
       const locMatches = [...clean.matchAll(/(?:장소|LOC|Location|스튜디오)\s*[:：]\s*(.+)/gi)];
 
@@ -731,17 +723,15 @@
         newDays.push({ start, end, loc, crew: '' });
       }
 
-      // Extract crew lines
       const crewLines = [];
-      const crewRegex = /(DOP|1st|2nd|3rd|4th|DIT|Data|Key\s*Grip|Grip|Gaffer|조명|카메라|그립|데이터)\s*[:：]?\s*([가-힣a-zA-Z]{2,10})/gi;
+      const crewRegex = /\b(DOP|1st|2nd|3rd|4th|DIT|Data|Key\s*Grip|Grip|Gaffer|조명|카메라|그립|데이터)\s*[:：]?\s*([가-힣a-zA-Z]{2,10})/gi;
       let cm;
       while ((cm = crewRegex.exec(clean)) !== null) {
         const line = `${cm[1].trim()} ${cm[2].trim()}`;
         if (!crewLines.includes(line)) crewLines.push(line);
       }
       if (crewLines.length && newDays.length) {
-        newDays[0].crew = crewLines.join('
-');
+        newDays[0].crew = crewLines.join('\n');
       }
 
       state.days = newDays;
@@ -787,7 +777,6 @@
       }
     }
 
-    // Event bindings
     $('imageInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (file) runOcr(file);
@@ -835,10 +824,7 @@
           start: '07:00',
           end: '19:00',
           loc: '파주 스튜디오 A동',
-          crew: 'DOP 강종택
-1st 조정빈
-2nd 김현우
-3rd 이서준'
+          crew: 'DOP 강종택\n1st 조정빈\n2nd 김현우\n3rd 이서준'
         }
       ];
       $('fieldSsd').value = '';
@@ -878,7 +864,6 @@
       }
     });
 
-    // Init
     renderDays();
     updatePreview();
   </script>
