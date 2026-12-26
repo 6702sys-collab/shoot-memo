@@ -329,7 +329,7 @@
       border-radius: 9px;
       white-space: nowrap;
       text-align: center;
-      min-width: 58px;
+      min-width: 64px;
     }
 
     .output-box {
@@ -481,7 +481,7 @@
     <!-- 3. Day Schedules -->
     <section class="card">
       <div class="card-header">
-        <h2 class="card-title">3. Day별 일정 (TIME / LOC / 인원)</h2>
+        <h2 class="card-title">3. Day별 일정 (날짜 / TIME / LOC / 인원)</h2>
         <button type="button" class="btn btn-sm btn-primary" id="btnAddDay">+ Day 추가</button>
       </div>
       <div id="daysContainer"></div>
@@ -527,7 +527,7 @@
 
   <script>
     const state = {
-      days: [{ start: '', end: '', loc: '', crew: '' }],
+      days: [{ date: '', start: '', end: '', loc: '', crew: '' }],
       zoom: 100,
       pinned: true,
       collapsed: false,
@@ -587,8 +587,8 @@
       let diff = (eh * 60 + em) - (sh * 60 + sm);
       if (diff <= 0) diff += 24 * 60;
       const hrs = diff / 60;
-      const formatted = Number.isInteger(hrs) ? hrs : hrs.toFixed(1);
-      return `${formatted}h`;
+      const formatted = Number.isInteger(hrs) ? hrs : Number(hrs.toFixed(1));
+      return `${formatted}H`;
     }
 
     function escapeHtml(str) {
@@ -612,6 +612,10 @@
           <div class="day-header">
             <span class="day-badge">Day ${idx + 1}</span>
             ${state.days.length > 1 ? `<button type="button" class="btn btn-sm btn-danger" data-remove="${idx}">삭제</button>` : ''}
+          </div>
+          <div class="field">
+            <label>날짜 (YYMMDD)</label>
+            <input type="text" inputmode="numeric" maxlength="6" data-idx="${idx}" data-key="date" value="${escapeAttr(day.date)}" placeholder="예: 261208" />
           </div>
           <div class="time-row">
             <div class="field" style="margin:0;">
@@ -678,23 +682,29 @@
 
       lines.push('<TIME>');
       state.days.forEach((d, idx) => {
+        const dateStr = d.date.trim();
+        const dayLabel = dateStr ? `Day ${idx + 1} (${dateStr})` : `Day ${idx + 1}`;
         const hrs = calcHours(d.start, d.end);
         const timeStr = (d.start || d.end)
           ? `${d.start || '??:??'} - ${d.end || '??:??'}${hrs ? ` (${hrs})` : ''}`
           : '';
-        lines.push(`Day ${idx + 1} : ${timeStr}`);
+        lines.push(`${dayLabel} : ${timeStr}`);
       });
       lines.push('');
 
       lines.push('<LOC>');
       state.days.forEach((d, idx) => {
-        lines.push(`Day ${idx + 1} : ${d.loc.trim()}`);
+        const dateStr = d.date.trim();
+        const dayLabel = dateStr ? `Day ${idx + 1} (${dateStr})` : `Day ${idx + 1}`;
+        lines.push(`${dayLabel} : ${d.loc.trim()}`);
       });
       lines.push('');
 
       lines.push('<인원>');
       state.days.forEach((d, idx) => {
-        lines.push(`Day ${idx + 1}`);
+        const dateStr = d.date.trim();
+        const dayLabel = dateStr ? `Day ${idx + 1} (${dateStr})` : `Day ${idx + 1}`;
+        lines.push(dayLabel);
         const crewLines = d.crew.split('\n').map(l => l.trim()).filter(Boolean);
         if (crewLines.length) {
           crewLines.forEach(c => lines.push(c));
@@ -776,7 +786,7 @@
 
     // Form events
     $('btnAddDay').addEventListener('click', () => {
-      state.days.push({ start: '', end: '', loc: '', crew: '' });
+      state.days.push({ date: '', start: '', end: '', loc: '', crew: '' });
       renderDays();
       updatePreview();
     });
@@ -794,8 +804,9 @@
       $('grip').value = '';
       state.days = [
         {
+          date: '261208',
           start: '07:00',
-          end: '23:00',
+          end: '19:30',
           loc: '',
           crew: 'DOP 강종택\n1st 조정빈\n2nd 이태연\n2nd 김기주\n3rd 백승훈'
         }
@@ -813,7 +824,7 @@
       ['projectName', 'agency', 'director', 'pd', 'gaffer', 'grip', 'fieldSsd', 'fieldTest', 'fieldConvert', 'fieldPersonal'].forEach((id) => {
         $(id).value = '';
       });
-      state.days = [{ start: '', end: '', loc: '', crew: '' }];
+      state.days = [{ date: '', start: '', end: '', loc: '', crew: '' }];
       clearImage();
       renderDays();
       updatePreview();
