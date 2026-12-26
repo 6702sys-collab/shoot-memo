@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>촬영 메모 자동화 앱</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --surface-2: #1f242e;
+      --border: #2c3340;
+      --text: #eef2f7;
+      --text-muted: #9aa4b5;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+      line-height: 1.5;
+      padding-bottom: 96px;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-wrap p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-sm {
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
+
+    .btn-danger {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.1);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .upload-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1.5px dashed #3d4758;
+      border-radius: 12px;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.015);
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(59, 130, 246, 0.08);
+    }
+
+    .upload-zone input[type="file"] {
+      display: none;
+    }
+
+    .upload-icon {
+      font-size: 1.8rem;
+    }
+
+    .upload-text {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .upload-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .preview-img-wrap {
+      margin-top: 12px;
+      display: none;
+      text-align: center;
+    }
+
+    .preview-img-wrap img {
+      max-width: 100%;
+      max-height: 240px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+    }
+
+    .progress-wrap {
+      display: none;
+      margin-top: 12px;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #10b981);
+      transition: width 0.2s ease;
+    }
+
+    details.raw-details {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    details.raw-details summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 480px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    .field label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="time"],
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus,
+    input[type="time"]:focus,
+    textarea:focus {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 76px;
+      line-height: 1.45;
+    }
+
+    .day-block {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .day-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .day-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .day-badge {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #93c5fd;
+    }
+
+    .time-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      align-items: end;
+      margin-bottom: 10px;
+    }
+
+    .duration-pill {
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 10px 10px;
+      border-radius: 9px;
+      white-space: nowrap;
+      text-align: center;
+      min-width: 58px;
+    }
+
+    .output-box {
+      background: #0a0c10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #e5e7eb;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .sticky-footer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(15, 17, 21, 0.92);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+      z-index: 50;
+    }
+
+    .sticky-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      gap: 10px;
+    }
+
+    .sticky-inner .btn-primary {
+      flex: 1;
+      padding: 13px 16px;
+      font-size: 0.95rem;
+    }
+
+    .toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      background: #10b981;
+      color: #06281c;
+      font-weight: 700;
+      font-size: 0.86rem;
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 100;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast">복사되었습니다!</div>
+
+  <div class="container">
+    <header>
+      <div class="title-wrap">
+        <h1>촬영 메모 자동화</h1>
+        <p>견적서 OCR → 타임트리 양식 변환</p>
+      </div>
+      <button type="button" class="btn btn-sm" id="btnSample">예시(맥도날드_토스트)</button>
+    </header>
+
+    <!-- 1. OCR Upload -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">1. 촬영 견적서 업로드 (OCR)</h2>
+        <button type="button" class="btn btn-sm btn-danger" id="btnReset">초기화</button>
+      </div>
+
+      <label class="upload-zone" id="uploadZone">
+        <input type="file" id="imageInput" accept="image/*" />
+        <div class="upload-icon">📷</div>
+        <div class="upload-text">견적서 사진 선택 또는 촬영</div>
+        <div class="upload-sub">Tesseract.js (한국어 + 영어)로 자동 인식합니다</div>
+      </label>
+
+      <div class="preview-img-wrap" id="previewImgWrap">
+        <img id="previewImg" alt="업로드된 견적서 미리보기" />
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-label">
+          <span id="progressStatus">OCR 준비 중...</span>
+          <span id="progressPercent">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <details class="raw-details" id="rawDetails">
+        <summary>추출된 OCR 원문 확인 / 직접 붙여넣어 재파싱</summary>
+        <div class="field" style="margin-top:10px;">
+          <textarea id="rawText" placeholder="인식된 텍스트가 여기에 표시됩니다. 직접 수정하거나 견적서 텍스트를 붙여넣은 뒤 '텍스트 재파싱'을 누를 수 있습니다."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-sm btn-primary" id="btnReparse">텍스트 재파싱</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- 2. Basic Info -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">2. 기본 정보</h2>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="projectName">프로젝트명</label>
+          <input type="text" id="projectName" placeholder="예: 맥도날드_토스트" />
+        </div>
+        <div class="field">
+          <label for="agency">대행사</label>
+          <input type="text" id="agency" placeholder="예: 레오버넷" />
+        </div>
+        <div class="field">
+          <label for="director">연출감독</label>
+          <input type="text" id="director" placeholder="예: 김OO 감독님" />
+        </div>
+        <div class="field">
+          <label for="pd">PD</label>
+          <input type="text" id="pd" placeholder="예: 박OO PD님" />
+        </div>
+        <div class="field">
+          <label for="gaffer">Gaffer</label>
+          <input type="text" id="gaffer" placeholder="예: 이OO 실장님" />
+        </div>
+        <div class="field">
+          <label for="grip">Grip</label>
+          <input type="text" id="grip" placeholder="예: 최OO 실장님" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Day Schedules -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">3. Day별 일정 (TIME / LOC / 인원)</h2>
+        <button type="button" class="btn btn-sm btn-primary" id="btnAddDay">+ Day 추가</button>
+      </div>
+      <div id="daysContainer"></div>
+    </section>
+
+    <!-- 4. Fixed Memo Sections -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">4. 고정 메모 항목</h2>
+      </div>
+      <div class="field">
+        <label for="fieldSsd">&lt;태연 ssd&gt;</label>
+        <input type="text" id="fieldSsd" placeholder="비워두면 빈 칸으로 생성됩니다" />
+      </div>
+      <div class="field">
+        <label for="fieldTest">&lt;장비 테스트&gt;</label>
+        <input type="text" id="fieldTest" placeholder="비워두면 빈 칸으로 생성됩니다" />
+      </div>
+      <div class="field">
+        <label for="fieldConvert">&lt;현장컨버팅&gt;</label>
+        <input type="text" id="fieldConvert" placeholder="비워두면 빈 칸으로 생성됩니다" />
+      </div>
+      <div class="field">
+        <label for="fieldPersonal">&lt;개인장비, 차 사용&gt;</label>
+        <input type="text" id="fieldPersonal" placeholder="비워두면 빈 칸으로 생성됩니다" />
+      </div>
+    </section>
+
+    <!-- 5. Output Preview -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">5. 타임트리 메모 미리보기</h2>
+      </div>
+      <div class="output-box" id="outputPreview"></div>
+    </section>
+  </div>
+
+  <div class="sticky-footer">
+    <div class="sticky-inner">
+      <button type="button" class="btn btn-primary" id="btnCopy">타임트리용 메모 복사</button>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      days: [
+        { start: '', end: '', loc: '', crew: '' }
+      ]
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const toast = $('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 1800);
+    }
+
+    function calcHours(start, end) {
+      if (!start || !end) return '';
+      const [sh, sm] = start.split(':').map(Number);
+      const [eh, em] = end.split(':').map(Number);
+      if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) return '';
+      let diff = (eh * 60 + em) - (sh * 60 + sm);
+      if (diff <= 0) diff += 24 * 60; // 야간 촬영 대응
+      const hrs = diff / 60;
+      const formatted = Number.isInteger(hrs) ? hrs : hrs.toFixed(1);
+      return `${formatted}h`;
+    }
+
+    function renderDays() {
+      const container = $('daysContainer');
+      container.innerHTML = '';
+
+      state.days.forEach((day, idx) => {
+        const hrs = calcHours(day.start, day.end);
+        const block = document.createElement('div');
+        block.className = 'day-block';
+
+        block.innerHTML = `
+          <div class="day-header">
+            <span class="day-badge">Day ${idx + 1}</span>
+            ${state.days.length > 1 ? `<button type="button" class="btn btn-sm btn-danger" data-remove="${idx}">삭제</button>` : ''}
+          </div>
+          <div class="time-row">
+            <div class="field" style="margin:0;">
+              <label>시작 시간</label>
+              <input type="time" data-idx="${idx}" data-key="start" value="${day.start}" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label>종료 시간</label>
+              <input type="time" data-idx="${idx}" data-key="end" value="${day.end}" />
+            </div>
+            <div class="duration-pill">${hrs || '-'}</div>
+          </div>
+          <div class="field">
+            <label>&lt;LOC&gt; 장소</label>
+            <input type="text" data-idx="${idx}" data-key="loc" value="${escapeAttr(day.loc)}" placeholder="예: 파주 헤이리 스튜디오 A동" />
+          </div>
+          <div class="field">
+            <label>&lt;인원&gt; 역할 및 이름 (줄바꿈 구분)</label>
+            <textarea data-idx="${idx}" data-key="crew" placeholder="예: DOP 강종택&#10;1st 조정빈">${escapeHtml(day.crew)}</textarea>
+          </div>
+        `;
+        container.appendChild(block);
+      });
+
+      container.querySelectorAll('input, textarea').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          const i = Number(e.target.dataset.idx);
+          const key = e.target.dataset.key;
+          state.days[i][key] = e.target.value;
+          if (key === 'start' || key === 'end') {
+            const pill = e.target.closest('.time-row').querySelector('.duration-pill');
+            pill.textContent = calcHours(state.days[i].start, state.days[i].end) || '-';
+          }
+          updatePreview();
+        });
+      });
+
+      container.querySelectorAll('[data-remove]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.target.dataset.remove);
+          state.days.splice(i, 1);
+          renderDays();
+          updatePreview();
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/"/g, '&quot;');
+    }
+
+    function buildOutputText() {
+      const project = $('projectName').value.trim();
+      const agency = $('agency').value.trim();
+      const director = $('director').value.trim();
+      const pd = $('pd').value.trim();
+      const gaffer = $('gaffer').value.trim();
+      const grip = $('grip').value.trim();
+
+      const lines = [];
+      if (project) lines.push(project);
+      lines.push(`대행사 : ${agency}`);
+      lines.push(`연출감독 : ${director}`);
+      lines.push(`PD : ${pd}`);
+      lines.push(`Gaffer : ${gaffer}`);
+      lines.push(`Grip : ${grip}`);
+      lines.push('');
+
+      // <TIME>
+      lines.push('<TIME>');
+      state.days.forEach((d, idx) => {
+        const hrs = calcHours(d.start, d.end);
+        const timeStr = (d.start || d.end)
+          ? `${d.start || '??:??'} - ${d.end || '??:??'}${hrs ? ` (${hrs})` : ''}`
+          : '';
+        lines.push(`Day ${idx + 1} : ${timeStr}`);
+      });
+      lines.push('');
+
+      // <LOC>
+      lines.push('<LOC>');
+      state.days.forEach((d, idx) => {
+        lines.push(`Day ${idx + 1} : ${d.loc.trim()}`);
+      });
+      lines.push('');
+
+      // <인원>
+      lines.push('<인원>');
+      state.days.forEach((d, idx) => {
+        lines.push(`Day ${idx + 1}`);
+        const crewLines = d.crew.split('
+').map(l => l.trim()).filter(Boolean);
+        if (crewLines.length) {
+          crewLines.forEach(c => lines.push(c));
+        }
+        lines.push('');
+      });
+
+      // Fixed sections
+      lines.push('<태연 ssd>');
+      const ssd = $('fieldSsd').value.trim();
+      if (ssd) lines.push(ssd);
+      lines.push('');
+
+      lines.push('<장비 테스트>');
+      const test = $('fieldTest').value.trim();
+      if (test) lines.push(test);
+      lines.push('');
+
+      lines.push('<현장컨버팅>');
+      const conv = $('fieldConvert').value.trim();
+      if (conv) lines.push(conv);
+      lines.push('');
+
+      lines.push('<개인장비, 차 사용>');
+      const pers = $('fieldPersonal').value.trim();
+      if (pers) lines.push(pers);
+
+      return lines.join('
+').trim();
+    }
+
+    function updatePreview() {
+      $('outputPreview').textContent = buildOutputText();
+    }
+
+    function parseOcrText(text) {
+      const clean = text.replace(//g, '');
+      const getField = (regex) => {
+        const m = clean.match(regex);
+        return m ? m[1].trim() : '';
+      };
+
+      const project = getField(/(?:프로젝트명?|Project|제\s*목)\s*[:：]\s*(.+)/i);
+      const agency = getField(/(?:대행사|Agency)\s*[:：]\s*(.+)/i);
+      const director = getField(/(?:연출감독|연출|감독|Director)\s*[:：]\s*(.+)/i);
+      const pd = getField(/(?:PD|프로듀서)\s*[:：]\s*(.+)/i);
+      const gaffer = getField(/(?:Gaffer|개퍼|조명감독|조명)\s*[:：]\s*(.+)/i);
+      const grip = getField(/(?:Key\s*Grip|Grip|그립)\s*[:：]\s*(.+)/i);
+
+      if (project) $('projectName').value = project;
+      if (agency) $('agency').value = agency;
+      if (director) $('director').value = director;
+      if (pd) $('pd').value = pd;
+      if (gaffer) $('gaffer').value = gaffer;
+      if (grip) $('grip').value = grip;
+
+      // Time ranges like 07:00 ~ 19:00 or 07:00-19:00
+      const timeMatches = [...clean.matchAll(/(\d{1,2}:\d{2})\s*[~\-–—]\s*(\d{1,2}:\d{2})/g)];
+      const locMatches = [...clean.matchAll(/(?:장소|LOC|Location|스튜디오)\s*[:：]\s*(.+)/gi)];
+
+      const dayCount = Math.max(timeMatches.length, locMatches.length, 1);
+      const newDays = [];
+      for (let i = 0; i < dayCount; i++) {
+        const start = timeMatches[i] ? timeMatches[i][1].padStart(5, '0') : '';
+        const end = timeMatches[i] ? timeMatches[i][2].padStart(5, '0') : '';
+        const loc = locMatches[i] ? locMatches[i][1].trim() : '';
+        newDays.push({ start, end, loc, crew: '' });
+      }
+
+      // Extract crew lines
+      const crewLines = [];
+      const crewRegex = /(DOP|1st|2nd|3rd|4th|DIT|Data|Key\s*Grip|Grip|Gaffer|조명|카메라|그립|데이터)\s*[:：]?\s*([가-힣a-zA-Z]{2,10})/gi;
+      let cm;
+      while ((cm = crewRegex.exec(clean)) !== null) {
+        const line = `${cm[1].trim()} ${cm[2].trim()}`;
+        if (!crewLines.includes(line)) crewLines.push(line);
+      }
+      if (crewLines.length && newDays.length) {
+        newDays[0].crew = crewLines.join('
+');
+      }
+
+      state.days = newDays;
+      renderDays();
+      updatePreview();
+    }
+
+    async function runOcr(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        $('previewImg').src = e.target.result;
+        $('previewImgWrap').style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+
+      $('progressWrap').style.display = 'block';
+      $('progressFill').style.width = '0%';
+      $('progressPercent').textContent = '0%';
+      $('progressStatus').textContent = 'OCR 엔진 로딩 중...';
+
+      try {
+        const worker = await Tesseract.createWorker('kor+eng', 1, {
+          logger: (m) => {
+            if (m.status) {
+              const pct = Math.round((m.progress || 0) * 100);
+              $('progressStatus').textContent = m.status;
+              $('progressPercent').textContent = `${pct}%`;
+              $('progressFill').style.width = `${pct}%`;
+            }
+          }
+        });
+        const { data: { text } } = await worker.recognize(file);
+        await worker.terminate();
+
+        $('rawText').value = text;
+        $('rawDetails').open = true;
+        parseOcrText(text);
+        showToast('견적서 인식 완료! 내용을 확인해주세요.');
+      } catch (err) {
+        console.error(err);
+        $('progressStatus').textContent = '인식 오류 발생 (직접 입력 또는 원문 붙여넣기 이용)';
+        showToast('OCR 인식에 실패했습니다.');
+      }
+    }
+
+    // Event bindings
+    $('imageInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) runOcr(file);
+    });
+
+    const uploadZone = $('uploadZone');
+    uploadZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadZone.classList.add('dragover');
+    });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+    uploadZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) runOcr(file);
+    });
+
+    $('btnReparse').addEventListener('click', () => {
+      const txt = $('rawText').value.trim();
+      if (!txt) return showToast('파싱할 텍스트가 없습니다.');
+      parseOcrText(txt);
+      showToast('텍스트를 다시 분석했습니다.');
+    });
+
+    $('btnAddDay').addEventListener('click', () => {
+      state.days.push({ start: '', end: '', loc: '', crew: '' });
+      renderDays();
+      updatePreview();
+    });
+
+    ['projectName', 'agency', 'director', 'pd', 'gaffer', 'grip', 'fieldSsd', 'fieldTest', 'fieldConvert', 'fieldPersonal'].forEach((id) => {
+      $(id).addEventListener('input', updatePreview);
+    });
+
+    $('btnSample').addEventListener('click', () => {
+      $('projectName').value = '맥도날드_토스트';
+      $('agency').value = '레오버넷';
+      $('director').value = '김민수 감독님';
+      $('pd').value = '박지영 PD님';
+      $('gaffer').value = '이철수 실장님';
+      $('grip').value = '최영호 실장님';
+      state.days = [
+        {
+          start: '07:00',
+          end: '19:00',
+          loc: '파주 스튜디오 A동',
+          crew: 'DOP 강종택
+1st 조정빈
+2nd 김현우
+3rd 이서준'
+        }
+      ];
+      $('fieldSsd').value = '';
+      $('fieldTest').value = '';
+      $('fieldConvert').value = '';
+      $('fieldPersonal').value = '';
+      renderDays();
+      updatePreview();
+      showToast('맥도날드_토스트 예시를 불러왔습니다.');
+    });
+
+    $('btnReset').addEventListener('click', () => {
+      ['projectName', 'agency', 'director', 'pd', 'gaffer', 'grip', 'fieldSsd', 'fieldTest', 'fieldConvert', 'fieldPersonal', 'rawText'].forEach((id) => {
+        $(id).value = '';
+      });
+      state.days = [{ start: '', end: '', loc: '', crew: '' }];
+      $('previewImgWrap').style.display = 'none';
+      $('progressWrap').style.display = 'none';
+      renderDays();
+      updatePreview();
+      showToast('초기화되었습니다.');
+    });
+
+    $('btnCopy').addEventListener('click', async () => {
+      const text = buildOutputText();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('타임트리용 메모가 복사되었습니다!');
+      } catch (err) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('타임트리용 메모가 복사되었습니다!');
+      }
+    });
+
+    // Init
+    renderDays();
+    updatePreview();
+  </script>
+</body>
+</html>
