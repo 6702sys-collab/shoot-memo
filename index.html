@@ -171,6 +171,15 @@
       color: var(--text-muted);
     }
 
+    .ocr-opts {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
     .preview-img-wrap {
       margin-top: 12px;
       display: none;
@@ -401,7 +410,7 @@
     <header>
       <div class="title-wrap">
         <h1>촬영 메모 자동화</h1>
-        <p>견적서 OCR → 타임트리 양식 변환</p>
+        <p>견적서 OCR(표 보정) → 타임트리 양식 변환</p>
       </div>
       <button type="button" class="btn btn-sm" id="btnSample">예시(맥도날드_토스트)</button>
     </header>
@@ -417,7 +426,12 @@
         <input type="file" id="imageInput" accept="image/*" />
         <div class="upload-icon">📷</div>
         <div class="upload-text">견적서 사진 선택 또는 촬영</div>
-        <div class="upload-sub">Tesseract.js (한국어 + 영어)로 자동 인식합니다</div>
+        <div class="upload-sub">2배 확대 + 흑백 대비 보정 후 Tesseract.js로 인식합니다</div>
+      </label>
+
+      <label class="ocr-opts">
+        <input type="checkbox" id="optPreprocess" checked />
+        <span>표 선/흐린 글자 보정(흑백 대비 + 2x 확대) 사용 (권장)</span>
       </label>
 
       <div class="preview-img-wrap" id="previewImgWrap">
@@ -457,19 +471,19 @@
         </div>
         <div class="field">
           <label for="agency">대행사</label>
-          <input type="text" id="agency" placeholder="예: 레오버넷" />
+          <input type="text" id="agency" placeholder="예: 온보드그룹" />
         </div>
         <div class="field">
           <label for="director">연출감독</label>
-          <input type="text" id="director" placeholder="예: 김OO 감독님" />
+          <input type="text" id="director" placeholder="예: 홍" />
         </div>
         <div class="field">
           <label for="pd">PD</label>
-          <input type="text" id="pd" placeholder="예: 박OO PD님" />
+          <input type="text" id="pd" placeholder="예: 김보민PD님" />
         </div>
         <div class="field">
           <label for="gaffer">Gaffer</label>
-          <input type="text" id="gaffer" placeholder="예: 이OO 실장님" />
+          <input type="text" id="gaffer" placeholder="예: 권혁기" />
         </div>
         <div class="field">
           <label for="grip">Grip</label>
@@ -690,19 +704,48 @@
       $('outputPreview').textContent = buildOutputText();
     }
 
+    // OCR 인식률 향상을 위한 캔버스 전처리 (2배 확대 + 그레이스케일 + 대비 강조)
+    function preprocessImage(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(2, 2400 / Math.max(img.width, img.height));
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            // 배경을 더 희게, 글자를 더 진하게
+            const val = gray > 175 ? 255 : gray < 100 ? 0 : Math.round((gray - 100) * (255 / 75));
+            d[i] = d[i + 1] = d[i + 2] = val;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(canvas);
+        };
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
     function parseOcrText(text) {
       const clean = text.replace(/\r/g, '');
       const getField = (regex) => {
         const m = clean.match(regex);
-        return m ? m[1].trim() : '';
+        return m ? m[1].replace(/[|[\]]/g, '').trim() : '';
       };
 
-      const project = getField(/(?:프로젝트명?|Project|제\s*목)\s*[:：]\s*(.+)/i);
-      const agency = getField(/(?:대행사|Agency)\s*[:：]\s*(.+)/i);
-      const director = getField(/(?:연출감독|연출|감독|Director)\s*[:：]\s*(.+)/i);
-      const pd = getField(/(?:\bPD\b|프로듀서)\s*[:：]\s*(.+)/i);
-      const gaffer = getField(/(?:Gaffer|개퍼|조명감독|조명)\s*[:：]\s*(.+)/i);
-      const grip = getField(/(?:Key\s*Grip|Grip|그립)\s*[:：]\s*(.+)/i);
+      const project = getField(/(?:프로젝트명?|제품명|Project|제\s*목)\s*[:：|]?\s*([^\n|]+)/i);
+      const agency = getField(/(?:대\s*행\s*사|Agency)\s*[:：|]?\s*([^\n|]+)/i);
+      const director = getField(/(?:연출감독|연출|감\s*독|Director)\s*[:：|]?\s*([^\n|]+)/i);
+      const pd = getField(/(?:담\s*당\s*자|\bPD\b|프로듀서)\s*[:：|]?\s*([^\n|]+)/i);
+      const gaffer = getField(/(?:Gaffer|개퍼|조명감독)\s*[:：|]?\s*([^\n|]+)/i);
+      const grip = getField(/(?:Key\s*Grip|Grip|그립)\s*[:：|]?\s*([^\n|]+)/i);
 
       if (project) $('projectName').value = project;
       if (agency) $('agency').value = agency;
@@ -711,23 +754,32 @@
       if (gaffer) $('gaffer').value = gaffer;
       if (grip) $('grip').value = grip;
 
-      const timeMatches = [...clean.matchAll(/(\d{1,2}:\d{2})\s*[~\-–—]\s*(\d{1,2}:\d{2})/g)];
-      const locMatches = [...clean.matchAll(/(?:장소|LOC|Location|스튜디오)\s*[:：]\s*(.+)/gi)];
-
-      const dayCount = Math.max(timeMatches.length, locMatches.length, 1);
+      // 날짜가 포함된 시간(예: 2026년 12월 8일 07:00) 및 일반 시간(07:00) 모두 추출
+      const allTimes = [...clean.matchAll(/(\d{1,2}:\d{2})/g)].map(m => m[1].padStart(5, '0'));
       const newDays = [];
-      for (let i = 0; i < dayCount; i++) {
-        const start = timeMatches[i] ? timeMatches[i][1].padStart(5, '0') : '';
-        const end = timeMatches[i] ? timeMatches[i][2].padStart(5, '0') : '';
-        const loc = locMatches[i] ? locMatches[i][1].trim() : '';
-        newDays.push({ start, end, loc, crew: '' });
+      if (allTimes.length >= 2) {
+        for (let i = 0; i + 1 < allTimes.length; i += 2) {
+          newDays.push({ start: allTimes[i], end: allTimes[i + 1], loc: '', crew: '' });
+        }
+      } else {
+        newDays.push({ start: allTimes[0] || '', end: '', loc: '', crew: '' });
       }
 
+      // 촬영감독 / 제1조수 / 제2조수 / 제3조수 / DOP / 1st 등 매칭
+      const roleMap = {
+        '촬영감독': 'DOP',
+        '제1조수': '1st',
+        '제2조수': '2nd',
+        '제3조수': '3rd',
+        '제4조수': '4th'
+      };
       const crewLines = [];
-      const crewRegex = /\b(DOP|1st|2nd|3rd|4th|DIT|Data|Key\s*Grip|Grip|Gaffer|조명|카메라|그립|데이터)\s*[:：]?\s*([가-힣a-zA-Z]{2,10})/gi;
+      const crewRegex = /(촬영감독|제1조수|제2조수|제3조수|제4조수|DOP|1st|2nd|3rd|4th|DIT|Data|Key\s*Grip|Grip|Gaffer)\s*[:：|]?\s*([가-힣]{2,4})/gi;
       let cm;
       while ((cm = crewRegex.exec(clean)) !== null) {
-        const line = `${cm[1].trim()} ${cm[2].trim()}`;
+        const rawRole = cm[1].replace(/\s+/g, '');
+        const role = roleMap[rawRole] || rawRole;
+        const line = `${role} ${cm[2].trim()}`;
         if (!crewLines.includes(line)) crewLines.push(line);
       }
       if (crewLines.length && newDays.length) {
@@ -750,9 +802,10 @@
       $('progressWrap').style.display = 'block';
       $('progressFill').style.width = '0%';
       $('progressPercent').textContent = '0%';
-      $('progressStatus').textContent = 'OCR 엔진 로딩 중...';
+      $('progressStatus').textContent = '이미지 보정 및 OCR 준비 중...';
 
       try {
+        const source = $('optPreprocess').checked ? await preprocessImage(file) : file;
         const worker = await Tesseract.createWorker('kor+eng', 1, {
           logger: (m) => {
             if (m.status) {
@@ -763,7 +816,11 @@
             }
           }
         });
-        const { data: { text } } = await worker.recognize(file);
+        await worker.setParameters({
+          tessedit_pageseg_mode: '6',
+          preserve_interword_spaces: '1'
+        });
+        const { data: { text } } = await worker.recognize(source);
         await worker.terminate();
 
         $('rawText').value = text;
@@ -814,17 +871,17 @@
 
     $('btnSample').addEventListener('click', () => {
       $('projectName').value = '맥도날드_토스트';
-      $('agency').value = '레오버넷';
-      $('director').value = '김민수 감독님';
-      $('pd').value = '박지영 PD님';
-      $('gaffer').value = '이철수 실장님';
-      $('grip').value = '최영호 실장님';
+      $('agency').value = '온보드그룹';
+      $('director').value = '홍';
+      $('pd').value = '김보민PD님';
+      $('gaffer').value = '권혁기';
+      $('grip').value = '';
       state.days = [
         {
           start: '07:00',
-          end: '19:00',
-          loc: '파주 스튜디오 A동',
-          crew: 'DOP 강종택\n1st 조정빈\n2nd 김현우\n3rd 이서준'
+          end: '23:00',
+          loc: '',
+          crew: 'DOP 강종택\n1st 조정빈\n2nd 이태연\n2nd 김기주\n3rd 백승훈'
         }
       ];
       $('fieldSsd').value = '';
